@@ -1,7 +1,5 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { storage } from '../firebase.config';
-import { deleteObject, getDownloadURL, ref, uploadBytesResumable } from "firebase/storage";
 import { ProductCategories } from "../utils/data";
 import { MdFastfood } from 'react-icons/md';
 import Loader from './Loader';
@@ -17,6 +15,7 @@ const CreateContainer = () => {
   const [price, setPrice] = useState("");
   const [category, setCategory] = useState("");
   const [imageAsset, setImageAsset] = useState(null);
+  const [imageUrlInput, setImageUrlInput] = useState("");
   const [fields, setFields] = useState(false);
   const [alertStatus, setAlertStatus] = useState("danger");
   const [msg, setMsg] = useState(null);
@@ -24,81 +23,111 @@ const CreateContainer = () => {
   // eslint-disable-next-line
   const [{ foodItems }, dispatch] = useStateValue();
 
-  const uploadImage = (e) => {
+  const MAX_IMAGE_DATA_URL_LENGTH = 200000; // ~150 KB raw, safely under Firestore's 1 MB doc limit
+
+  const compressImageToDataUrl = (file) =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("Could not read selected file."));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error("Invalid or unsupported image file."));
+        img.onload = () => {
+          const maxDimension = 500;
+          let { width, height } = img;
+          if (width > maxDimension || height > maxDimension) {
+            const scale = Math.min(maxDimension / width, maxDimension / height);
+            width = Math.max(1, Math.round(width * scale));
+            height = Math.max(1, Math.round(height * scale));
+          }
+
+          const canvas = document.createElement("canvas");
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) {
+            reject(new Error("Canvas compression is unavailable in this browser."));
+            return;
+          }
+          ctx.drawImage(img, 0, 0, width, height);
+
+          // Prefer WebP (keeps transparency & smaller size); fallback to JPEG if unsupported
+          const qualities = [0.78, 0.62, 0.48, 0.35];
+          let bestDataUrl = "";
+          for (const q of qualities) {
+            let candidate = canvas.toDataURL("image/webp", q);
+            if (!candidate.startsWith("data:image/webp")) {
+              ctx.globalCompositeOperation = "destination-over";
+              ctx.fillStyle = "#ffffff";
+              ctx.fillRect(0, 0, width, height);
+              ctx.globalCompositeOperation = "source-over";
+              candidate = canvas.toDataURL("image/jpeg", q);
+            }
+            bestDataUrl = candidate;
+            if (candidate.length <= MAX_IMAGE_DATA_URL_LENGTH) {
+              resolve(candidate);
+              return;
+            }
+          }
+
+          if (bestDataUrl.length <= 350000) {
+            resolve(bestDataUrl);
+            return;
+          }
+          reject(new Error("Image is still too large after compression. Try a smaller image or paste a URL."));
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+  const uploadImage = async (e) => {
     const imageFile = e.target.files?.[0];
+    e.target.value = "";
     if (!imageFile) return;
 
-    setIsLoading(true);
-    const storageRef = ref(storage, `Images/${Date.now()}-${imageFile.name}`);
-    const uploadTask = uploadBytesResumable(storageRef, imageFile);
+    if (!imageFile.type.startsWith("image/")) {
+      setFields(true);
+      setMsg("Please select a valid image file.");
+      setAlertStatus("danger");
+      setTimeout(() => setFields(false), 4000);
+      return;
+    }
 
-    uploadTask.on(
-      'state_changed',
-      (snapshot) => {
-        // eslint-disable-next-line
-        const uploadProgress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
-      },
-      (error) => {
-        console.error("Image upload error:", error);
-        setIsLoading(false);
-        setFields(true);
-        setMsg(`Error while uploading (${error.code || "unknown"}): Try Again`);
-        setAlertStatus('danger');
-        setTimeout(() => {
-          setFields(false);
-        }, 4000);
-      },
-      () => {
-        getDownloadURL(uploadTask.snapshot.ref)
-          .then((downloadURL) => {
-            setImageAsset(downloadURL);
-            setIsLoading(false);
-            setFields(true);
-            setMsg("Image uploaded successfully");
-            setAlertStatus("success");
-            setTimeout(() => {
-              setFields(false);
-            }, 4000);
-          })
-          .catch((error) => {
-            console.error("Failed to get download URL:", error);
-            setIsLoading(false);
-            setFields(true);
-            setMsg(`Failed to load uploaded image (${error.code || "unknown"})`);
-            setAlertStatus("danger");
-            setTimeout(() => {
-              setFields(false);
-            }, 4000);
-          });
-      }
-    );
-    e.target.value = "";
+    setIsLoading(true);
+    try {
+      const dataUrl = await compressImageToDataUrl(imageFile);
+      const approxKb = Math.max(1, Math.round((dataUrl.length * 0.75) / 1024));
+      setImageAsset(dataUrl);
+      setImageUrlInput("");
+      setIsLoading(false);
+      setFields(true);
+      setMsg(`Image ready (${approxKb} KB)`);
+      setAlertStatus("success");
+      setTimeout(() => {
+        setFields(false);
+      }, 4000);
+    } catch (error) {
+      console.error("Image compression error:", error);
+      setIsLoading(false);
+      setFields(true);
+      setMsg(error.message || "Error processing image. Try another file or paste a URL.");
+      setAlertStatus("danger");
+      setTimeout(() => {
+        setFields(false);
+      }, 5000);
+    }
   };
 
   const deleteImage = () => {
-    setIsLoading(true);
-    const deleteRef = ref(storage, imageAsset);
-    deleteObject(deleteRef)
-      .then(() => {
-        setImageAsset(null);
-        setIsLoading(false);
-        setFields(true);
-        setMsg("Image deleted successfully");
-        setAlertStatus("success");
-        setTimeout(() => {
-          setFields(false);
-        }, 4000);
-      })
-      .catch((error) => {
-        console.error("Failed to delete image:", error);
-        setIsLoading(false);
-        setFields(true);
-        setMsg(`Error deleting image (${error.code || "unknown"})`);
-        setAlertStatus("danger");
-        setTimeout(() => {
-          setFields(false);
-        }, 4000);
-      });
+    setImageAsset(null);
+    setImageUrlInput("");
+    setFields(true);
+    setMsg("Image removed");
+    setAlertStatus("success");
+    setTimeout(() => {
+      setFields(false);
+    }, 3000);
   };
   const saveDetails = async () => {
     setIsLoading(true);
@@ -135,20 +164,21 @@ const CreateContainer = () => {
         await fetchData();
       }
     } catch (error) {
-      console.log(error);
+      console.error("Save item error:", error);
       setFields(true);
-      setMsg('Error while uploading : Try Again');
+      setMsg(`Error while saving (${error.code || "unknown"}): ${error.message || "Try Again"}`);
       setAlertStatus('danger');
       setTimeout(() => {
         setFields(false);
         setIsLoading(false);
-      }, 4000);
+      }, 5000);
     }
   }
 
   const clearData = () => {
     setTitle("");
     setImageAsset(null);
+    setImageUrlInput("");
     setCategory("");
     setPrice("");
     setCalories("");
@@ -236,6 +266,25 @@ const CreateContainer = () => {
                 </div>
               </React.Fragment>)}
           </React.Fragment>)}
+        </div>
+        <div className="w-full py-2 border-b border-gray-300 flex items-center gap-2">
+          <input
+            type="url"
+            value={imageUrlInput}
+            onChange={(e) => setImageUrlInput(e.target.value)}
+            placeholder="Or paste an image URL (https://...)"
+            className="w-full h-full text-sm bg-transparent outline-none border-none placeholder:text-gray-400 text-textColor"
+          />
+          <button
+            type="button"
+            onClick={() => {
+              const trimmed = imageUrlInput.trim();
+              if (trimmed) setImageAsset(trimmed);
+            }}
+            className="px-3 py-1 text-sm bg-gray-200 hover:bg-gray-300 rounded-md text-textColor whitespace-nowrap cursor-pointer"
+          >
+            Use URL
+          </button>
         </div>
         <div className="w-full flex flex-col md:flex-row items-center gap-3">
           <div className="w-full py-2 border-b border-gray-300 flex items-center gap-2">

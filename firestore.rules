@@ -12,7 +12,8 @@ rules_version = '2';
 // Fields:
 //   - id: string (required, immutable, 1..128 chars, == itemId)
 //   - title: string (required, 1..200 chars)
-//   - imageURL: string (required, 0..2048 chars, "" or http(s) URL)
+//   - imageURL: string (required, "", http(s) URL <= 2048, /images/<file> <= 2048,
+//               or compressed base64 data URL (webp/jpeg/jpg/png) <= 350000 chars)
 //   - category: string (required, 1..100 chars)
 //   - calories: string (required, 1..50 chars)
 //   - price: string (required, 1..50 chars)
@@ -55,7 +56,7 @@ rules_version = '2';
 //   - items: list of maps (required, 1..100 items; items[0] schema validated)
 //       - id: string (1..128 chars)
 //       - title: string (1..200 chars)
-//       - imageURL: string (0..2048 chars, "" or http(s) URL)
+//       - imageURL: string (0..2048 chars, "", http(s) URL, or /images/<file>)
 //       - category: string (0..100 chars)
 //       - price: string (1..50 chars)
 //       - qty: number (> 0 and <= 1000)
@@ -147,6 +148,43 @@ service cloud.firestore {
         (url == '' || isValidUrl(url));
     }
 
+    // Validate optional image URL (empty string, http/https URL, or safe /images/<file> path)
+    function isValidOptionalImageUrl(url, maxLen) {
+      return url is string &&
+        url.size() <= maxLen &&
+        (
+          url == '' ||
+          isValidUrl(url) ||
+          (
+            url.matches('^/images/[a-zA-Z0-9._-]+$') &&
+            url != '/images/.' &&
+            url != '/images/..'
+          )
+        );
+    }
+
+    // Validate compressed base64 image data URL using O(1) prefix checks (no full-string regex)
+    function isValidImageDataUrl(url) {
+      return url is string &&
+        url.size() <= 350000 &&
+        (
+          (url.size() > 23 && url[0:23] in [
+            'data:image/webp;base64,',
+            'data:image/jpeg;base64,'
+          ]) ||
+          (url.size() > 22 && url[0:22] in [
+            'data:image/jpg;base64,',
+            'data:image/png;base64,'
+          ])
+        );
+    }
+
+    // Validate optional foodItem image URL (allows compressed base64 image data URLs up to 350000 chars)
+    function isValidFoodItemImageUrl(url) {
+      return url is string &&
+        (isValidOptionalImageUrl(url, 2048) || isValidImageDataUrl(url));
+    }
+
     // Validate email format
     function isValidEmail(email) {
       return email is string &&
@@ -207,7 +245,7 @@ service cloud.firestore {
         data.id is string && data.id.size() >= 1 && data.id.size() <= 128 &&
         data.id == itemId &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
-        isValidOptionalUrl(data.imageURL, 2048) &&
+        isValidFoodItemImageUrl(data.imageURL) &&
         data.category is string && data.category.size() >= 1 && data.category.size() <= 100 &&
         data.calories is string && data.calories.size() >= 1 && data.calories.size() <= 50 &&
         data.price is string && data.price.size() >= 1 && data.price.size() <= 50 &&
@@ -261,7 +299,7 @@ service cloud.firestore {
         ]) &&
         item.id is string && item.id.size() >= 1 && item.id.size() <= 128 &&
         item.title is string && item.title.size() >= 1 && item.title.size() <= 200 &&
-        isValidOptionalUrl(item.imageURL, 2048) &&
+        isValidOptionalImageUrl(item.imageURL, 2048) &&
         item.category is string && item.category.size() <= 100 &&
         item.price is string && item.price.size() >= 1 && item.price.size() <= 50 &&
         item.qty is number && item.qty > 0 && item.qty <= 1000;

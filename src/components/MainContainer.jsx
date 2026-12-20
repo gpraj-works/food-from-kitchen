@@ -57,6 +57,7 @@ const MainContainer = () => {
         <RowContainer
           scrollValue={scrollValue}
           flag={true}
+          loading={foodItems === null}
           data={foodItems?.filter((n) => n.category === "fruits")}
         />
       </section>

@@ -4,8 +4,10 @@ import { motion } from "framer-motion";
 import NotFound from "../assets/img/NotFound.svg";
 import { useStateValue } from "../context/StateProvider";
 import { actionType } from "../context/reducer";
+import { getProductImage } from "../utils/productImage";
 
-const RowContainer = ({ flag, data, scrollValue }) => {
+const RowContainer = ({ flag, data, scrollValue, loading = false }) => {
+  const skeletonCount = 4;
   const rowContainer = useRef();
 
   const [items, setItems] = useState([]);
@@ -38,7 +40,25 @@ const RowContainer = ({ flag, data, scrollValue }) => {
           : "overflow-x-hidden flex-wrap justify-center"
       }`}
     >
-      {data && data.length > 0 ? (
+      {loading ? (
+        Array.from({ length: skeletonCount }).map((_, idx) => (
+          <div
+            key={`skeleton-${idx}`}
+            aria-hidden="true"
+            className="w-275 h-[175px] min-w-[275px] md:w-300 md:min-w-[300px] bg-cardOverlay rounded-lg py-2 px-4 my-12 backdrop-blur-lg flex flex-col items-center justify-evenly relative animate-pulse"
+          >
+            <div className="w-full flex items-center justify-between">
+              <div className="w-32 h-32 -mt-8 rounded-full bg-gray-300/70" />
+              <div className="w-8 h-8 rounded-full bg-gray-300/70 -mt-8" />
+            </div>
+            <div className="w-full flex flex-col items-end justify-end gap-2 -mt-6">
+              <div className="h-4 w-32 rounded bg-gray-300/70" />
+              <div className="h-3 w-20 rounded bg-gray-300/60" />
+              <div className="h-5 w-16 rounded bg-gray-300/70" />
+            </div>
+          </div>
+        ))
+      ) : data && data.length > 0 ? (
         data.map((item) => (
           <div
             key={item?.id}
@@ -50,8 +70,8 @@ const RowContainer = ({ flag, data, scrollValue }) => {
                 whileHover={{ scale: 1.2 }}
               >
                 <img
-                  src={item?.imageURL}
-                  alt=""
+                  src={getProductImage(item)}
+                  alt={item?.title || "food item"}
                   className="w-full h-full object-contain"
                 />
               </motion.div>

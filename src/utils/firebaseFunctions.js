@@ -154,7 +154,10 @@ export const createOrder = async ({
     items: (items || []).map((item) => ({
       id: item.id,
       title: item.title,
-      imageURL: item.imageURL,
+      imageURL:
+        typeof item.imageURL === "string" && item.imageURL.startsWith("data:")
+          ? ""
+          : item.imageURL || "",
       category: item.category || "",
       price: item.price,
       qty: item.qty,

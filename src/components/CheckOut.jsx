@@ -7,6 +7,7 @@ import { BsBagCheckFill } from 'react-icons/bs';
 import { auth } from '../firebase.config';
 import { actionType } from '../context/reducer';
 import { createOrder } from '../utils/firebaseFunctions';
+import { getProductImage } from '../utils/productImage';
 
 const CheckOut = (props) => {
   const [{ cartItems, user }, dispatch] = useStateValue();
@@ -60,7 +61,7 @@ const CheckOut = (props) => {
             {
               cartItems.map(items => (
                 <div className="md:w-full rounded-lg bg-cartItem flex items-center gap-2" key={items.id}>
-                  <img src={items.imageURL} className="w-20 h-20 max-w-[60px] rounded-full object-contain" alt="" />
+                  <img src={getProductImage(items)} className="w-20 h-20 max-w-[60px] rounded-full object-contain" alt={items.title || "order item"} />
                   <div className="flex flex-col gap-2">
                     <p className="text-base text-black">{items.title}</p>
                     <p className="text-sm block text-gray-600 font-semibold">

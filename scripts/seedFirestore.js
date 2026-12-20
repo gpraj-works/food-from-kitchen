@@ -48,7 +48,7 @@ const SAMPLE_FOOD_ITEMS = [
     calories: "250",
     price: "499",
     qty: 1,
-    imageURL: "",
+    imageURL: "/images/c3.png",
   },
   {
     id: "seed-chicken-curry",
@@ -57,7 +57,7 @@ const SAMPLE_FOOD_ITEMS = [
     calories: "310",
     price: "349",
     qty: 1,
-    imageURL: "",
+    imageURL: "/images/cu1.png",
   },
   {
     id: "seed-fried-rice",
@@ -66,7 +66,7 @@ const SAMPLE_FOOD_ITEMS = [
     calories: "280",
     price: "229",
     qty: 1,
-    imageURL: "",
+    imageURL: "/images/r1.png",
   },
   {
     id: "seed-fish-kebab",
@@ -75,7 +75,7 @@ const SAMPLE_FOOD_ITEMS = [
     calories: "220",
     price: "399",
     qty: 1,
-    imageURL: "",
+    imageURL: "/images/fi1.png",
   },
   {
     id: "seed-fresh-strawberries",
@@ -84,7 +84,7 @@ const SAMPLE_FOOD_ITEMS = [
     calories: "60",
     price: "247",
     qty: 1,
-    imageURL: "",
+    imageURL: "/images/f1.png",
   },
   {
     id: "seed-choco-vanilla-icecream",
@@ -93,7 +93,7 @@ const SAMPLE_FOOD_ITEMS = [
     calories: "190",
     price: "379",
     qty: 1,
-    imageURL: "",
+    imageURL: "/images/i1.png",
   },
   {
     id: "seed-mango-cooler",
@@ -102,7 +102,7 @@ const SAMPLE_FOOD_ITEMS = [
     calories: "120",
     price: "119",
     qty: 1,
-    imageURL: "",
+    imageURL: "/images/d7.png",
   },
 ];
 
@@ -156,7 +156,7 @@ async function seed() {
     console.log(`Seeded ${CATEGORIES.length} categories into Firestore.`);
     if (includeItems) {
       console.log(
-        `Seeded ${SAMPLE_FOOD_ITEMS.length} sample foodItems into Firestore (update imageURL via /createItem or Firebase Console).`
+        `Seeded ${SAMPLE_FOOD_ITEMS.length} sample foodItems into Firestore with images from /images/*.png.`
       );
     } else {
       console.log(

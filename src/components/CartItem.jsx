@@ -3,6 +3,7 @@ import { AiOutlinePlusCircle, AiOutlineMinusCircle } from "react-icons/ai";
 import { motion } from "framer-motion";
 import { useStateValue } from "../context/StateProvider";
 import { actionType } from "../context/reducer";
+import { getProductImage } from "../utils/productImage";
 let items = [];
 
 const CartItem = ({ item, setFlag, flag }) => {
@@ -56,9 +57,9 @@ const CartItem = ({ item, setFlag, flag }) => {
   return (
     <div className="w-full p-1 px-2 rounded-lg bg-cartItem flex items-center gap-2">
       <img
-        src={item?.imageURL}
+        src={getProductImage(item)}
         className="w-20 h-20 max-w-[60px] rounded-full object-contain"
-        alt=""
+        alt={item?.title || "cart item"}
       />
 
       {/* name section */}

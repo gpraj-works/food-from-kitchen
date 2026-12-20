@@ -59,6 +59,7 @@ const MenuContainer = () => {
         <div className="w-full">
           <RowContainer
             flag={false}
+            loading={foodItems === null}
             data={foodItems?.filter((n) => n.category === filter)}
           />
         </div>

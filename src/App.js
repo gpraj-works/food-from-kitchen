@@ -28,6 +28,10 @@ const App = () => {
       });
     } catch (error) {
       console.error("Failed to fetch food items from Firestore:", error);
+      dispatch({
+        type: actionType.SET_FOOD_ITEMS,
+        foodItems: [],
+      });
     }
   }
 
