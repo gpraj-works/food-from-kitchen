@@ -1,17 +1,31 @@
 import React, { useEffect, useState } from "react";
+import { useLocation } from "react-router-dom";
 import HomeContainer from "./HomeContainer";
 import { motion } from "framer-motion";
-import { MdChevronLeft, MdChevronRight } from "react-icons/md";
+import { MdChevronLeft, MdChevronRight, MdDeliveryDining, MdRestaurantMenu, MdVerified } from "react-icons/md";
 import RowContainer from "./RowContainer";
 import { useStateValue } from "../context/StateProvider";
 import MenuContainer from "./MenuContainer";
-import CartContainer from "./CartContainer";
 
 const MainContainer = () => {
-  const [{ foodItems, cartShow }, ] = useStateValue();
+  const [{ foodItems }] = useStateValue();
   const [scrollValue, setScrollValue] = useState(0);
+  const location = useLocation();
 
-  useEffect(() => {}, [scrollValue, cartShow]);
+  useEffect(() => {}, [scrollValue]);
+
+  useEffect(() => {
+    if (location.hash) {
+      const targetId = location.hash.replace("#", "");
+      const timer = setTimeout(() => {
+        const target = document.getElementById(targetId);
+        if (target) {
+          target.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      }, 100);
+      return () => clearTimeout(timer);
+    }
+  }, [location.hash]);
 
   return (
     <div className="w-full h-auto flex flex-col items-center justify-center ">
@@ -49,7 +63,77 @@ const MainContainer = () => {
 
       <MenuContainer />
 
-      {cartShow && <CartContainer />}
+      <section className="w-full my-10 scroll-mt-24" id="about">
+        <p className="text-2xl font-semibold capitalize text-headingColor relative before:absolute before:rounded-lg before:content before:w-16 before:h-1 before:-bottom-2 before:left-0 before:bg-gradient-to-tr from-orange-400 to-orange-600 transition-all ease-in-out duration-100">
+          About Us
+        </p>
+        <div className="mt-8 grid grid-cols-1 md:grid-cols-2 gap-6 items-center bg-cardOverlay backdrop-blur-md rounded-xl p-6 md:p-10 shadow-md">
+          <div className="flex flex-col gap-3">
+            <h3 className="text-xl font-semibold text-headingColor">
+              Freshly Prepared From Our Kitchen To Your Doorstep
+            </h3>
+            <p className="text-base text-textColor leading-relaxed">
+              Food from Kitchen brings home-style meals, seasonal fruits, and
+              refreshing drinks prepared with fresh ingredients every day. We
+              focus on honest flavors, hygienic cooking, and reliable local
+              delivery.
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div className="p-4 rounded-lg bg-white shadow-sm">
+              <p className="text-2xl font-bold text-orange-600">100%</p>
+              <p className="text-sm text-textColor">Fresh Ingredients</p>
+            </div>
+            <div className="p-4 rounded-lg bg-white shadow-sm">
+              <p className="text-2xl font-bold text-orange-600">30 min</p>
+              <p className="text-sm text-textColor">Avg. Local Delivery</p>
+            </div>
+            <div className="p-4 rounded-lg bg-white shadow-sm">
+              <p className="text-2xl font-bold text-orange-600">7+</p>
+              <p className="text-sm text-textColor">Food Categories</p>
+            </div>
+            <div className="p-4 rounded-lg bg-white shadow-sm">
+              <p className="text-2xl font-bold text-orange-600">Daily</p>
+              <p className="text-sm text-textColor">Handpicked Produce</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="w-full my-10 scroll-mt-24" id="services">
+        <p className="text-2xl font-semibold capitalize text-headingColor relative before:absolute before:rounded-lg before:content before:w-16 before:h-1 before:-bottom-2 before:left-0 before:bg-gradient-to-tr from-orange-400 to-orange-600 transition-all ease-in-out duration-100">
+          Our Services
+        </p>
+        <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div className="p-6 rounded-xl bg-cardOverlay backdrop-blur-md shadow-md flex flex-col gap-3">
+            <div className="w-12 h-12 rounded-full bg-orange-100 flex items-center justify-center text-orange-600 text-2xl">
+              <MdDeliveryDining />
+            </div>
+            <h3 className="text-lg font-semibold text-headingColor">Fast Door Delivery</h3>
+            <p className="text-sm text-textColor">
+              Hot, freshly packed meals delivered quickly right across your city.
+            </p>
+          </div>
+          <div className="p-6 rounded-xl bg-cardOverlay backdrop-blur-md shadow-md flex flex-col gap-3">
+            <div className="w-12 h-12 rounded-full bg-orange-100 flex items-center justify-center text-orange-600 text-2xl">
+              <MdRestaurantMenu />
+            </div>
+            <h3 className="text-lg font-semibold text-headingColor">Curated Daily Menu</h3>
+            <p className="text-sm text-textColor">
+              Choose from chicken, curries, rice bowls, seafood, fresh fruits, desserts, and drinks.
+            </p>
+          </div>
+          <div className="p-6 rounded-xl bg-cardOverlay backdrop-blur-md shadow-md flex flex-col gap-3">
+            <div className="w-12 h-12 rounded-full bg-orange-100 flex items-center justify-center text-orange-600 text-2xl">
+              <MdVerified />
+            </div>
+            <h3 className="text-lg font-semibold text-headingColor">Quality Guaranteed</h3>
+            <p className="text-sm text-textColor">
+              Prepared hygienically with quality checks before every order leaves our kitchen.
+            </p>
+          </div>
+        </div>
+      </section>
     </div>
   );
 };

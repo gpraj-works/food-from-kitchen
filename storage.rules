@@ -5,7 +5,7 @@ service firebase.storage {
     match /Images/{allPaths=**} {
       allow read: if true;
       allow write: if request.auth != null && (
-        request.auth.token.email == "gprajutr@gmail.com" &&
+        request.auth.token.email == "work.gpraj@gmail.com" &&
         request.auth.token.email_verified == true
       );
     }

@@ -94,7 +94,7 @@ service cloud.firestore {
       return isAuthenticated() &&
         'email' in request.auth.token &&
         'email_verified' in request.auth.token &&
-        request.auth.token.email == 'gprajutr@gmail.com' &&
+        request.auth.token.email == 'work.gpraj@gmail.com' &&
         request.auth.token.email_verified == true;
     }
 

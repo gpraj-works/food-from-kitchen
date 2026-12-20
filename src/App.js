@@ -1,16 +1,23 @@
 import React, { useEffect } from "react";
 import { AnimatePresence } from "framer-motion";
-import { Routes, Route } from "react-router-dom";
+import { Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { onAuthStateChanged } from "firebase/auth";
-import { Header, CreateContainer, MainContainer, CheckOut } from "./components";
+import { Header, CreateContainer, MainContainer, CheckOut, CartContainer } from "./components";
 import { useStateValue } from "./context/StateProvider";
 import { getAllFoodItems } from "./utils/firebaseFunctions";
+import { isAuthorizedUser } from "./utils/auth";
 import { actionType } from "./context/reducer";
 import { auth } from "./firebase.config";
 
 const App = () => {
-  // eslint-disable-next-line
-  const [{ foodItems }, dispatch] = useStateValue();
+  const [{ user, cartShow }, dispatch] = useStateValue();
+  const location = useLocation();
+
+  useEffect(() => {
+    if (!location.hash) {
+      window.scrollTo({ top: 0 });
+    }
+  }, [location.pathname, location.hash]);
 
   const fetchData = async () => {
     try {
@@ -61,10 +68,21 @@ const App = () => {
         <main className="mt-14 md:mt-20 p-7 w-full">
           <Routes>
             <Route path="/" element={<MainContainer />} />
-            <Route path="/createItem" element={<CreateContainer />} />
+            <Route
+              path="/createItem"
+              element={
+                isAuthorizedUser(user) ? (
+                  <CreateContainer />
+                ) : (
+                  <Navigate to="/" replace />
+                )
+              }
+            />
             <Route path="/checkOut" element={<CheckOut />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </main>
+        {cartShow && <CartContainer />}
       </div>
     </AnimatePresence>
   );

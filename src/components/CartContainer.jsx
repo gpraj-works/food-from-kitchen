@@ -130,7 +130,12 @@ const CartContainer = () => {
                         </div>
 
                         {user ? (
-                            <Link to='/checkOut' state={{ subTotal: tot, deliveryFee: 10, totalPrice: tot + 10 }} className="w-full p-2 rounded-full bg-gradient-to-tr from-orange-400 text-center to-orange-600 text-gray-50 text-lg my-2 hover:shadow-lg">
+                            <Link
+                                to='/checkOut'
+                                state={{ subTotal: tot, deliveryFee: 10, totalPrice: tot + 10 }}
+                                onClick={showCart}
+                                className="w-full p-2 rounded-full bg-gradient-to-tr from-orange-400 text-center to-orange-600 text-gray-50 text-lg my-2 hover:shadow-lg"
+                            >
                                 Check out
                             </Link>
 

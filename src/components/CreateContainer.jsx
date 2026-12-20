@@ -15,7 +15,7 @@ const CreateContainer = () => {
   const [title, setTitle] = useState("");
   const [calories, setCalories] = useState("");
   const [price, setPrice] = useState("");
-  const [category, setCategory] = useState(null);
+  const [category, setCategory] = useState("");
   const [imageAsset, setImageAsset] = useState(null);
   const [fields, setFields] = useState(false);
   const [alertStatus, setAlertStatus] = useState("danger");
@@ -25,51 +25,81 @@ const CreateContainer = () => {
   const [{ foodItems }, dispatch] = useStateValue();
 
   const uploadImage = (e) => {
+    const imageFile = e.target.files?.[0];
+    if (!imageFile) return;
+
     setIsLoading(true);
-    const imageFile = e.target.files[0];
     const storageRef = ref(storage, `Images/${Date.now()}-${imageFile.name}`);
     const uploadTask = uploadBytesResumable(storageRef, imageFile);
 
-    uploadTask.on('state_changed', (snapshot) => {
-      // eslint-disable-next-line
-      const uploadProgress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
-    }, (error) => {
-      console.log(error);
-      setFields(true);
-      setMsg('Error while uploading : Try Again');
-      setAlertStatus('danger');
-      setTimeout(() => {
-        setFields(false);
-        setIsLoading(false);
-      }, 4000);
-    }, () => {
-      getDownloadURL(uploadTask.snapshot.ref).then(downloadURL => {
-        setImageAsset(downloadURL);
+    uploadTask.on(
+      'state_changed',
+      (snapshot) => {
+        // eslint-disable-next-line
+        const uploadProgress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
+      },
+      (error) => {
+        console.error("Image upload error:", error);
         setIsLoading(false);
         setFields(true);
-        setMsg("Image Uploaded successfully");
-        setAlertStatus("success");
+        setMsg(`Error while uploading (${error.code || "unknown"}): Try Again`);
+        setAlertStatus('danger');
         setTimeout(() => {
-          setFields(true);
+          setFields(false);
         }, 4000);
-      })
-    })
-  }
+      },
+      () => {
+        getDownloadURL(uploadTask.snapshot.ref)
+          .then((downloadURL) => {
+            setImageAsset(downloadURL);
+            setIsLoading(false);
+            setFields(true);
+            setMsg("Image uploaded successfully");
+            setAlertStatus("success");
+            setTimeout(() => {
+              setFields(false);
+            }, 4000);
+          })
+          .catch((error) => {
+            console.error("Failed to get download URL:", error);
+            setIsLoading(false);
+            setFields(true);
+            setMsg(`Failed to load uploaded image (${error.code || "unknown"})`);
+            setAlertStatus("danger");
+            setTimeout(() => {
+              setFields(false);
+            }, 4000);
+          });
+      }
+    );
+    e.target.value = "";
+  };
 
   const deleteImage = () => {
     setIsLoading(true);
     const deleteRef = ref(storage, imageAsset);
-    deleteObject(deleteRef).then(() => {
-      setImageAsset(null);
-      setIsLoading(false);
-      setFields(true);
-      setMsg("Image deleted successfully");
-      setAlertStatus("success");
-      setTimeout(() => {
-        setFields(false);
-      }, 4000);
-    });
-  }
+    deleteObject(deleteRef)
+      .then(() => {
+        setImageAsset(null);
+        setIsLoading(false);
+        setFields(true);
+        setMsg("Image deleted successfully");
+        setAlertStatus("success");
+        setTimeout(() => {
+          setFields(false);
+        }, 4000);
+      })
+      .catch((error) => {
+        console.error("Failed to delete image:", error);
+        setIsLoading(false);
+        setFields(true);
+        setMsg(`Error deleting image (${error.code || "unknown"})`);
+        setAlertStatus("danger");
+        setTimeout(() => {
+          setFields(false);
+        }, 4000);
+      });
+  };
   const saveDetails = async () => {
     setIsLoading(true);
     try {
@@ -119,7 +149,7 @@ const CreateContainer = () => {
   const clearData = () => {
     setTitle("");
     setImageAsset(null);
-    setCategory("Select Category");
+    setCategory("");
     setPrice("");
     setCalories("");
   }
@@ -162,10 +192,11 @@ const CreateContainer = () => {
         </div>
         <div className="w-full">
           <select
+            value={category}
             onChange={(e) => setCategory(e.target.value)}
             className="outline-none w-full text-base border-b-1 bg-gray-100 border-gray-200 p-2 rounded-md cursor-pointer"
           >
-            <option value={category} className="bg-white">
+            <option value="" className="bg-white">
               Select Category
             </option>
             {ProductCategories &&
@@ -188,11 +219,18 @@ const CreateContainer = () => {
                   <AiOutlineCloudUpload className="text-gray-500 text-3xl hover:text-gray-700" />
                   <p className="text-gray-500 hover:text-gray-700">Click here to upload</p>
                 </div>
-                <input type="file" name="uploadimage" accept="image/*" onChange={uploadImage} className="" />
+                <input
+                  id="upload"
+                  type="file"
+                  name="uploadimage"
+                  accept="image/*"
+                  onChange={uploadImage}
+                  className="hidden"
+                />
               </label></React.Fragment>) : (<React.Fragment>
-                <div className="relative h-full">
-                  <img src={imageAsset} className="object-cover w-full h-full" alt="uploaded-img"/>
-                  <button type="button" className="absolute bottom-5 right-0 p-3 rounded-full bg-red-500 text-xl cursor-pointer outline-none hover:shadow-md duration-500 transition-all ease-in-out" onClick={deleteImage}>
+                <div className="relative h-full w-full flex items-center justify-center p-2">
+                  <img src={imageAsset} className="object-contain max-h-full max-w-full" alt="uploaded-img"/>
+                  <button type="button" className="absolute bottom-3 right-3 p-3 rounded-full bg-red-500 text-xl cursor-pointer outline-none hover:shadow-md duration-500 transition-all ease-in-out" onClick={deleteImage}>
                     <AiOutlineDelete className="text-white" />
                   </button>
                 </div>
@@ -210,7 +248,7 @@ const CreateContainer = () => {
           </div>
         </div>
         <div className='flex items-center w-full'>
-          <button type='button' className='ml-0 md:ml-auto w-full md:w-auto border-none outline-none bg-emerald-500 px-12 py-2 rounded-lg tex-lg text-white font-semibold' onClick={saveDetails}>Add product</button>
+          <button type='button' className='ml-0 md:ml-auto w-full md:w-auto border-none outline-none bg-emerald-500 px-12 py-2 rounded-lg text-lg text-white font-semibold cursor-pointer hover:bg-emerald-600 transition-all' onClick={saveDetails}>Add product</button>
         </div>
       </div>
     </div>
