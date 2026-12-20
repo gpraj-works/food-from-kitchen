@@ -26,11 +26,10 @@ const CartContainer = () => {
 
     useEffect(() => {
         let totalPrice = cartItems.reduce(function (accumulator, item) {
-            return accumulator + item.qty * item.price;
+            return accumulator + item.qty * parseFloat(item.price);
         }, 0);
         setTot(totalPrice);
-        // eslint-disable-next-line
-    }, [tot, flag]);
+    }, [cartItems, flag]);
 
     const clearCart = () => {
         dispatch({
@@ -93,9 +92,9 @@ const CartContainer = () => {
 
             {/* bottom section */}
             {cartItems && cartItems.length > 0 ? (
-                <div className="w-full h-full bg-cartBg rounded-t-[2rem] flex flex-col">
+                <div className="w-full flex-1 min-h-0 bg-white rounded-t-[2rem] flex flex-col">
                     {/* cart Items section */}
-                    <div className="w-full h-340 md:h-42 px-6 py-10 flex flex-col gap-3 overflow-y-scroll scrollbar-none">
+                    <div className="w-full flex-1 min-h-0 px-6 py-6 flex flex-col gap-3 overflow-y-scroll scrollbar-none">
                         {/* cart Item */}
                         {cartItems &&
                             cartItems.length > 0 &&
@@ -110,21 +109,21 @@ const CartContainer = () => {
                     </div>
 
                     {/* cart total section */}
-                    <div className="w-full flex-1 bg-cartTotal rounded-t-[2rem] flex flex-col items-center justify-evenly px-8 py-2">
+                    <div className="w-full bg-gray-50 border-t border-gray-200 rounded-t-[2rem] flex flex-col items-center justify-evenly gap-2 px-8 py-5">
                         <div className="w-full flex items-center justify-between">
-                            <p className="text-gray-400 text-lg">Sub Total</p>
-                            <p className="text-gray-400 text-lg">₹ {tot}</p>
+                            <p className="text-textColor text-lg font-medium">Sub Total</p>
+                            <p className="text-textColor text-lg font-medium">₹ {tot}</p>
                         </div>
                         <div className="w-full flex items-center justify-between">
-                            <p className="text-gray-400 text-lg">Delivery</p>
-                            <p className="text-gray-400 text-lg">₹ 10</p>
+                            <p className="text-textColor text-lg font-medium">Delivery</p>
+                            <p className="text-textColor text-lg font-medium">₹ 10</p>
                         </div>
 
-                        <div className="w-full border-b border-gray-600 my-2"></div>
+                        <div className="w-full border-b border-gray-300 my-2"></div>
 
                         <div className="w-full flex items-center justify-between">
-                            <p className="text-gray-200 text-xl font-semibold">Total</p>
-                            <p className="text-gray-200 text-xl font-semibold">
+                            <p className="text-gray-900 text-xl font-bold">Total</p>
+                            <p className="text-gray-900 text-xl font-bold">
                                 ₹ {tot + 10}
                             </p>
                         </div>

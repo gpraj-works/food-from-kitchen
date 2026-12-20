@@ -1,8 +1,7 @@
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import { useStateValue } from "../context/StateProvider";
 import StripeCheckout from 'react-stripe-checkout';
-import { Link, useLocation } from 'react-router-dom'
-import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom'
 import { BsBagCheckFill } from 'react-icons/bs';
 import { auth } from '../firebase.config';
 import { actionType } from '../context/reducer';
@@ -12,12 +11,20 @@ import { getProductImage } from '../utils/productImage';
 const CheckOut = (props) => {
   const [{ cartItems, user }, dispatch] = useStateValue();
   const [paid, setPaid] = useState(false);
-  const location = useLocation()
-  const {
-    subTotal = cartItems.reduce((sum, item) => sum + item.qty * parseFloat(item.price), 0),
-    deliveryFee = 10,
-    totalPrice = subTotal + deliveryFee,
-  } = location.state || {}
+  const navigate = useNavigate();
+
+  const subTotal = (cartItems || []).reduce(
+    (sum, item) => sum + item.qty * parseFloat(item.price),
+    0
+  );
+  const deliveryFee = 10;
+  const totalPrice = subTotal + deliveryFee;
+
+  useEffect(() => {
+    if (!paid && (!cartItems || cartItems.length === 0)) {
+      navigate('/', { replace: true });
+    }
+  }, [paid, cartItems, navigate]);
 
   const onToken = async (token) => {
     if (token.id !== '') {
@@ -34,15 +41,19 @@ const CheckOut = (props) => {
       } catch (error) {
         console.error("Failed to save order to Firestore:", error);
       }
+      setPaid(true);
       dispatch({
         type: actionType.SET_CARTITEMS,
         cartItems: [],
       });
       localStorage.setItem("cartItems", JSON.stringify([]));
-      setPaid(true)
     } else {
-      setPaid(false)
+      setPaid(false);
     }
+  };
+
+  if (!paid && (!cartItems || cartItems.length === 0)) {
+    return null;
   }
 
   return (
@@ -80,6 +91,7 @@ const CheckOut = (props) => {
 
             <div className='mt-12'>
               <StripeCheckout
+                label="Ready to pay"
                 token={onToken}
                 stripeKey="pk_test_51LpVt8SHizyxRZZc3FtJnRx30iCJROUZKgDjvf7tEHrAcaf2FV4EgUZd1SbE0QmmC5Q2IGDtM5FYrboPz7M2WAZg00SC8GGhwe"
                 amount={totalPrice * 100}

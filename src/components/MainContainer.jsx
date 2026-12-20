@@ -9,10 +9,12 @@ import MenuContainer from "./MenuContainer";
 
 const MainContainer = () => {
   const [{ foodItems }] = useStateValue();
-  const [scrollValue, setScrollValue] = useState(0);
+  const [scrollTrigger, setScrollTrigger] = useState({ direction: 0, count: 0 });
   const location = useLocation();
 
-  useEffect(() => {}, [scrollValue]);
+  const handleScroll = (direction) => {
+    setScrollTrigger((prev) => ({ direction, count: prev.count + 1 }));
+  };
 
   useEffect(() => {
     if (location.hash) {
@@ -37,25 +39,29 @@ const MainContainer = () => {
             Our fresh & healthy fruits
           </p>
 
-          <div className="hidden md:flex gap-3 items-center">
-            <motion.div
+          <div className="flex gap-2 md:gap-3 items-center shrink-0">
+            <motion.button
+              type="button"
+              aria-label="Scroll carousel left"
               whileTap={{ scale: 0.75 }}
-              className="w-8 h-8 rounded-lg bg-orange-300 hover:bg-orange-500 cursor-pointer  hover:shadow-lg flex items-center justify-center"
-              onClick={() => setScrollValue(-230)}
+              className="w-8 h-8 rounded-lg bg-orange-300 hover:bg-orange-500 cursor-pointer hover:shadow-lg flex items-center justify-center border-none outline-none transition-all duration-100 ease-in-out"
+              onClick={() => handleScroll(-1)}
             >
               <MdChevronLeft className="text-lg text-white" />
-            </motion.div>
-            <motion.div
+            </motion.button>
+            <motion.button
+              type="button"
+              aria-label="Scroll carousel right"
               whileTap={{ scale: 0.75 }}
-              className="w-8 h-8 rounded-lg bg-orange-300 hover:bg-orange-500 cursor-pointer transition-all duration-100 ease-in-out hover:shadow-lg flex items-center justify-center"
-              onClick={() => setScrollValue(230)}
+              className="w-8 h-8 rounded-lg bg-orange-300 hover:bg-orange-500 cursor-pointer transition-all duration-100 ease-in-out hover:shadow-lg flex items-center justify-center border-none outline-none"
+              onClick={() => handleScroll(1)}
             >
               <MdChevronRight className="text-lg text-white" />
-            </motion.div>
+            </motion.button>
           </div>
         </div>
         <RowContainer
-          scrollValue={scrollValue}
+          scrollTrigger={scrollTrigger}
           flag={true}
           loading={foodItems === null}
           data={foodItems?.filter((n) => n.category === "fruits")}

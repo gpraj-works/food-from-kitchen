@@ -55,31 +55,33 @@ const CartItem = ({ item, setFlag, flag }) => {
   }, [qty, items]);
 
   return (
-    <div className="w-full p-1 px-2 rounded-lg bg-cartItem flex items-center gap-2">
+    <div className="w-full p-2 px-3 rounded-lg bg-gray-100 flex items-center gap-3">
       <img
         src={getProductImage(item)}
-        className="w-20 h-20 max-w-[60px] rounded-full object-contain"
+        className="w-16 h-16 max-w-[60px] rounded-full object-contain shrink-0"
         alt={item?.title || "cart item"}
       />
 
       {/* name section */}
-      <div className="flex flex-col gap-2">
-        <p className="text-base text-gray-50">{item?.title}</p>
-        <p className="text-sm block text-gray-300 font-semibold">
-        ₹{parseFloat(item?.price) * qty}
+      <div className="flex flex-col gap-1 min-w-0 flex-1">
+        <p className="text-sm md:text-base text-headingColor font-semibold leading-snug break-words">
+          {item?.title}
+        </p>
+        <p className="text-sm block text-textColor font-semibold">
+          ₹{parseFloat(item?.price) * qty}
         </p>
       </div>
 
       {/* button section */}
-      <div className="group flex items-center gap-2 ml-auto cursor-pointer">
+      <div className="group flex items-center gap-2 ml-auto shrink-0 cursor-pointer">
         <motion.div
           whileTap={{ scale: 0.75 }}
           onClick={() => updateQty("remove", item?.id)}
         >
-          <AiOutlineMinusCircle className="text-black" />
+          <AiOutlineMinusCircle className="text-headingColor text-lg" />
         </motion.div>
 
-        <p className="w-5 h-5 rounded-sm bg-cartBg text-gray flex items-center justify-center">
+        <p className="w-6 h-6 rounded-sm bg-white border border-gray-200 text-headingColor text-sm font-semibold flex items-center justify-center">
           {qty}
         </p>
 
@@ -87,7 +89,7 @@ const CartItem = ({ item, setFlag, flag }) => {
           whileTap={{ scale: 0.75 }}
           onClick={() => updateQty("add", item?.id)}
         >
-          <AiOutlinePlusCircle className="text-black " />
+          <AiOutlinePlusCircle className="text-headingColor text-lg" />
         </motion.div>
       </div>
     </div>
