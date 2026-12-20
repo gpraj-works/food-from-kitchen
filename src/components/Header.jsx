@@ -4,8 +4,9 @@ import Avatar from '../assets/img/avatar.png';
 import { motion } from 'framer-motion';
 import { RiShoppingBasketFill, RiLogoutCircleRLine, RiAddFill } from 'react-icons/ri';
 import { Link } from 'react-router-dom';
-import { getAuth, signInWithPopup, GoogleAuthProvider } from 'firebase/auth';
-import { app } from '../firebase.config';
+import { signInWithPopup, signOut, GoogleAuthProvider } from 'firebase/auth';
+import { auth } from '../firebase.config';
+import { saveUser } from '../utils/firebaseFunctions';
 import { useStateValue } from '../context/StateProvider';
 import { actionType } from '../context/reducer';
 
@@ -13,34 +14,52 @@ const Navbar = ['Home', 'Menu', 'About', 'Services'];
 
 const Header = () => {
 
-    const firebaseAuth = getAuth(app);
     const provider = new GoogleAuthProvider();
     const [{ user, cartShow, cartItems }, dispatch] = useStateValue();
     const [isMenu, setIsMenu] = useState(false)
 
     const Login = async () => {
         if (!user) {
-            const {
-                // eslint-disable-next-line
-                user: { refreshToken, providerData },
-            } = await signInWithPopup(firebaseAuth, provider);
-            dispatch({
-                type: actionType.SET_USER,
-                user: providerData[0]
-            });
-            localStorage.setItem('user', JSON.stringify(providerData[0]));
+            try {
+                const { user: authUser } = await signInWithPopup(auth, provider);
+                const providerProfile = authUser.providerData?.[0] || {};
+                const userData = {
+                    uid: authUser.uid,
+                    displayName: authUser.displayName || providerProfile.displayName || "",
+                    email: authUser.email || providerProfile.email || "",
+                    photoURL: authUser.photoURL || providerProfile.photoURL || "",
+                };
+                try {
+                    await saveUser(userData);
+                } catch (firestoreError) {
+                    console.error("Failed to save user profile to Firestore:", firestoreError);
+                }
+                dispatch({
+                    type: actionType.SET_USER,
+                    user: userData
+                });
+                localStorage.setItem('user', JSON.stringify(userData));
+            } catch (error) {
+                console.error("Google sign-in failed:", error);
+                alert(`Sign-in failed (${error.code || "unknown"}): ${error.message}`);
+            }
         } else {
             setIsMenu(!isMenu)
         }
     };
 
-    const Logout = () => {
-        setIsMenu(false)
-        localStorage.clear()
+    const Logout = async () => {
+        setIsMenu(false);
+        try {
+            await signOut(auth);
+        } catch (error) {
+            console.error("Sign-out failed:", error);
+        }
+        localStorage.removeItem('user');
         dispatch({
             type: actionType.SET_USER,
             user: null
-        })
+        });
     }
 
     const showCart = () => {
@@ -75,7 +94,7 @@ const Header = () => {
                 <div className="relative">
                     <motion.img
                         whileTap={{ scale: 0.6 }}
-                        src={user ? user.photoURL : Avatar}
+                        src={user?.photoURL || Avatar}
                         className="w-8 min-w-[20px] h-8 min-h-[20px] ml-3 drop-shadow-lg rounded-full"
                         alt="user-profile"
                         onClick={Login}
@@ -122,7 +141,7 @@ const Header = () => {
                 <div className="relative">
                     <motion.img
                         whileTap={{ scale: 0.6 }}
-                        src={user ? user.photoURL : Avatar}
+                        src={user?.photoURL || Avatar}
                         className="w-8 min-w-[20px] h-8 min-h-[20px] ml-3 drop-shadow-lg rounded-full"
                         alt="user-profile"
                         onClick={Login}

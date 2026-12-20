@@ -7,14 +7,14 @@ import { actionType } from "../context/reducer";
 import EmptyCart from "../assets/img/emptyCart.svg";
 import CartItem from "./CartItem";
 import { Link } from "react-router-dom";
-import { getAuth, signInWithPopup, GoogleAuthProvider } from 'firebase/auth';
-import { app } from '../firebase.config';
+import { signInWithPopup, GoogleAuthProvider } from 'firebase/auth';
+import { auth } from '../firebase.config';
+import { saveUser } from '../utils/firebaseFunctions';
 
 const CartContainer = () => {
     const [{ cartShow, cartItems, user }, dispatch] = useStateValue();
     const [flag, setFlag] = useState(1);
     const [tot, setTot] = useState(0);
-    const firebaseAuth = getAuth(app);
     const provider = new GoogleAuthProvider();
 
     const showCart = () => {
@@ -43,15 +43,29 @@ const CartContainer = () => {
 
     const Login = async () => {
         if (!user) {
-            const {
-                // eslint-disable-next-line
-                user: { refreshToken, providerData },
-            } = await signInWithPopup(firebaseAuth, provider);
-            dispatch({
-                type: actionType.SET_USER,
-                user: providerData[0]
-            });
-            localStorage.setItem('user', JSON.stringify(providerData[0]));
+            try {
+                const { user: authUser } = await signInWithPopup(auth, provider);
+                const providerProfile = authUser.providerData?.[0] || {};
+                const userData = {
+                    uid: authUser.uid,
+                    displayName: authUser.displayName || providerProfile.displayName || "",
+                    email: authUser.email || providerProfile.email || "",
+                    photoURL: authUser.photoURL || providerProfile.photoURL || "",
+                };
+                try {
+                    await saveUser(userData);
+                } catch (firestoreError) {
+                    console.error("Failed to save user profile to Firestore:", firestoreError);
+                }
+                dispatch({
+                    type: actionType.SET_USER,
+                    user: userData
+                });
+                localStorage.setItem('user', JSON.stringify(userData));
+            } catch (error) {
+                console.error("Google sign-in failed:", error);
+                alert(`Sign-in failed (${error.code || "unknown"}): ${error.message}`);
+            }
         }
     };
 
@@ -116,7 +130,7 @@ const CartContainer = () => {
                         </div>
 
                         {user ? (
-                            <Link to='/checkOut' state={{ totalPrice: tot + 10 }} className="w-full p-2 rounded-full bg-gradient-to-tr from-orange-400 text-center to-orange-600 text-gray-50 text-lg my-2 hover:shadow-lg">
+                            <Link to='/checkOut' state={{ subTotal: tot, deliveryFee: 10, totalPrice: tot + 10 }} className="w-full p-2 rounded-full bg-gradient-to-tr from-orange-400 text-center to-orange-600 text-gray-50 text-lg my-2 hover:shadow-lg">
                                 Check out
                             </Link>
 

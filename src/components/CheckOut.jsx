@@ -4,21 +4,45 @@ import StripeCheckout from 'react-stripe-checkout';
 import { Link, useLocation } from 'react-router-dom'
 import { useState } from 'react';
 import { BsBagCheckFill } from 'react-icons/bs';
+import { auth } from '../firebase.config';
+import { actionType } from '../context/reducer';
+import { createOrder } from '../utils/firebaseFunctions';
 
 const CheckOut = (props) => {
-  // eslint-disable-next-line
-  const [{ cartItems }, dispatch] = useStateValue();
+  const [{ cartItems, user }, dispatch] = useStateValue();
   const [paid, setPaid] = useState(false);
-  const onToken = (token) => {
-    console.log(token.id)
+  const location = useLocation()
+  const {
+    subTotal = cartItems.reduce((sum, item) => sum + item.qty * parseFloat(item.price), 0),
+    deliveryFee = 10,
+    totalPrice = subTotal + deliveryFee,
+  } = location.state || {}
+
+  const onToken = async (token) => {
     if (token.id !== '') {
+      try {
+        await createOrder({
+          userId: auth.currentUser?.uid || user?.uid || null,
+          userEmail: auth.currentUser?.email || user?.email || null,
+          items: cartItems,
+          subTotal,
+          deliveryFee,
+          totalPrice,
+          paymentToken: token.id,
+        });
+      } catch (error) {
+        console.error("Failed to save order to Firestore:", error);
+      }
+      dispatch({
+        type: actionType.SET_CARTITEMS,
+        cartItems: [],
+      });
+      localStorage.setItem("cartItems", JSON.stringify([]));
       setPaid(true)
     } else {
       setPaid(false)
     }
   }
-  const location = useLocation()
-  const { totalPrice } = location.state
 
   return (
     <React.Fragment>

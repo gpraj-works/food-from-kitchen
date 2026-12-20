@@ -70,7 +70,8 @@ const CreateContainer = () => {
       }, 4000);
     });
   }
-  const saveDetails = () => {
+  const saveDetails = async () => {
+    setIsLoading(true);
     try {
       if (!title || !category || !imageAsset || !calories || !price) {
         setFields(true);
@@ -80,6 +81,7 @@ const CreateContainer = () => {
           setFields(false);
           setIsLoading(false);
         }, 4000);
+        return;
       } else {
         const data = {
           id: `${Date.now()}`,
@@ -91,7 +93,7 @@ const CreateContainer = () => {
           price: price
         }
 
-        saveItem(data);
+        await saveItem(data);
         setIsLoading(false);
         setFields(true);
         setMsg("Added successfully");
@@ -100,6 +102,7 @@ const CreateContainer = () => {
         setTimeout(() => {
           setFields(false);
         }, 4000);
+        await fetchData();
       }
     } catch (error) {
       console.log(error);
@@ -111,7 +114,6 @@ const CreateContainer = () => {
         setIsLoading(false);
       }, 4000);
     }
-    fetchData();
   }
 
   const clearData = () => {

@@ -1,0 +1,381 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following data structures:
+//
+// Collection: foodItems
+// Document ID: itemId (matches data.id, 1..128 chars)
+// Access: Public read; admin-only create, update, delete
+// Fields:
+//   - id: string (required, immutable, 1..128 chars, == itemId)
+//   - title: string (required, 1..200 chars)
+//   - imageURL: string (required, 0..2048 chars, "" or http(s) URL)
+//   - category: string (required, 1..100 chars)
+//   - calories: string (required, 1..50 chars)
+//   - price: string (required, 1..50 chars)
+//   - qty: number (required, > 0 and <= 10000, default 1)
+//   - createdAt: timestamp (required on create, immutable, == request.time)
+//   - updatedAt: timestamp (required, == request.time on write)
+//
+// Collection: categories
+// Document ID: categoryId (matches data.urlParamName, 1..100 chars)
+// Access: Public read; admin-only create, update, delete
+// Fields:
+//   - id: number (required, immutable, >= 0 and <= 100000)
+//   - name: string (required, 1..100 chars)
+//   - urlParamName: string (required, immutable, 1..100 chars, [a-zA-Z0-9_-]+, == categoryId)
+//   - createdAt: timestamp (optional, immutable, == request.time when set)
+//   - updatedAt: timestamp (required, == request.time on write)
+//
+// Collection: users
+// Document ID: userId (matches data.uid, 1..128 chars)
+// Access: Owner or admin read; owner create (role omitted or "user") and update
+//         (cannot change role, uid, createdAt); admin full write/delete
+// Fields:
+//   - uid: string (required, immutable, 1..128 chars, == userId)
+//   - displayName: string (required, 0..150 chars)
+//   - email: string (required, 0..254 chars, "" or valid email format) - PII
+//   - photoURL: string (required, 0..2048 chars, "" or http(s) URL)
+//   - role: string (optional, "user" or "admin"; non-admin create must omit or "user",
+//           immutable for non-admins on update)
+//   - createdAt: timestamp (required on create, immutable, == request.time)
+//   - updatedAt: timestamp (required, == request.time on write)
+//
+// Collection: orders
+// Document ID: orderId (matches data.id, 1..128 chars)
+// Access: Owner or admin read; signed-in create for own userId with status == "placed";
+//         admin-only update/delete
+// Fields:
+//   - id: string (required, immutable, 1..128 chars, == orderId)
+//   - userId: string (required, immutable, 1..128 chars, == request.auth.uid on create)
+//   - userEmail: string or null (required, if string: 0..254 chars, "" or valid email) - PII
+//   - items: list of maps (required, 1..100 items; items[0] schema validated)
+//       - id: string (1..128 chars)
+//       - title: string (1..200 chars)
+//       - imageURL: string (0..2048 chars, "" or http(s) URL)
+//       - category: string (0..100 chars)
+//       - price: string (1..50 chars)
+//       - qty: number (> 0 and <= 1000)
+//   - subTotal: number (required, >= 0 and <= 10000000)
+//   - deliveryFee: number (required, >= 0 and <= 100000)
+//   - totalPrice: number (required, >= 0 and <= 10100000, ~= subTotal + deliveryFee)
+//   - paymentToken: string (required, 0..256 chars)
+//   - status: string (required, "placed" on create; enum: placed, confirmed,
+//             preparing, out_for_delivery, delivered, cancelled; state-transition validated)
+//   - createdAt: timestamp (required on create, immutable, == request.time)
+//   - updatedAt: timestamp (required, == request.time on write)
+//
+// Note: Server-side payment token verification and authoritative cart pricing
+// should be handled in a trusted backend (e.g., Cloud Functions) before production.
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user owns the target path UID
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Check if the authenticated user is the single bootstrapped verified admin
+    function isBootstrappedAdmin() {
+      return isAuthenticated() &&
+        'email' in request.auth.token &&
+        'email_verified' in request.auth.token &&
+        request.auth.token.email == 'gprajutr@gmail.com' &&
+        request.auth.token.email_verified == true;
+    }
+
+    // Check if the user is an admin (bootstrapped email or users/{uid}.role == 'admin')
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isAuthenticated() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', 'user') == 'admin'
+      );
+    }
+
+    // Verify UID hasn't been tampered with on create
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    // Ensure UID field is not modified on update
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    // Validate required fields exist
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Validate that the document contains only allowed fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Validate that specified immutable fields were not added, removed, or changed
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Validate URL format (http:// or https://)
+    function isValidUrl(url) {
+      return url is string &&
+        (url.matches('^https://.*') || url.matches('^http://.*'));
+    }
+
+    // Validate optional URL (empty string or valid http/https URL within length bound)
+    function isValidOptionalUrl(url, maxLen) {
+      return url is string &&
+        url.size() <= maxLen &&
+        (url == '' || isValidUrl(url));
+    }
+
+    // Validate email format
+    function isValidEmail(email) {
+      return email is string &&
+        email.matches('^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$');
+    }
+
+    // Validate optional email (empty string or valid email format within length bound)
+    function isValidOptionalEmail(email, maxLen) {
+      return email is string &&
+        email.size() <= maxLen &&
+        (email == '' || isValidEmail(email));
+    }
+
+    // Validate required server timestamps on create
+    function isValidCreateTimestamps() {
+      return 'createdAt' in request.resource.data &&
+        'updatedAt' in request.resource.data &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+    }
+
+    // Validate optional createdAt and required updatedAt on create
+    function isValidOptionalCreateTimestamps() {
+      return (!('createdAt' in request.resource.data) ||
+          request.resource.data.createdAt == request.time) &&
+        'updatedAt' in request.resource.data &&
+        request.resource.data.updatedAt == request.time;
+    }
+
+    // Validate immutable createdAt (preserving absence/presence) and updatedAt on update
+    function isValidUpdateTimestamps() {
+      return 'updatedAt' in request.resource.data &&
+        request.resource.data.updatedAt == request.time &&
+        (
+          !('createdAt' in request.resource.data)
+            ? !('createdAt' in resource.data)
+            : (
+                'createdAt' in resource.data
+                  ? request.resource.data.createdAt == resource.data.createdAt
+                  : request.resource.data.createdAt == request.time
+              )
+        );
+    }
+
+    // ===============================================================
+    // Domain Validators (used in both create and update)
+    // ===============================================================
+
+    function isValidFoodItem(data, itemId) {
+      return hasOnlyAllowedFields([
+          'id', 'title', 'imageURL', 'category', 'calories', 'price', 'qty',
+          'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields([
+          'id', 'title', 'imageURL', 'category', 'calories', 'price', 'qty',
+          'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 128 &&
+        data.id == itemId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        isValidOptionalUrl(data.imageURL, 2048) &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 100 &&
+        data.calories is string && data.calories.size() >= 1 && data.calories.size() <= 50 &&
+        data.price is string && data.price.size() >= 1 && data.price.size() <= 50 &&
+        data.qty is number && data.qty > 0 && data.qty <= 10000 &&
+        (!('createdAt' in data) || data.createdAt is timestamp) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCategory(data, categoryId) {
+      return hasOnlyAllowedFields([
+          'id', 'name', 'urlParamName', 'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields([
+          'id', 'name', 'urlParamName', 'updatedAt'
+        ]) &&
+        data.id is number && data.id >= 0 && data.id <= 100000 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.urlParamName is string &&
+        data.urlParamName.size() >= 1 && data.urlParamName.size() <= 100 &&
+        data.urlParamName.matches('^[a-zA-Z0-9_-]+$') &&
+        data.urlParamName == categoryId &&
+        (!('createdAt' in data) || data.createdAt is timestamp) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUser(data, userId) {
+      return hasOnlyAllowedFields([
+          'uid', 'displayName', 'email', 'photoURL', 'role',
+          'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields([
+          'uid', 'displayName', 'email', 'photoURL', 'updatedAt'
+        ]) &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+        data.uid == userId &&
+        data.displayName is string && data.displayName.size() <= 150 &&
+        isValidOptionalEmail(data.email, 254) &&
+        isValidOptionalUrl(data.photoURL, 2048) &&
+        (!('role' in data) || data.role in ['user', 'admin']) &&
+        (!('createdAt' in data) || data.createdAt is timestamp) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidOrderItem(item) {
+      return item is map &&
+        item.keys().hasOnly([
+          'id', 'title', 'imageURL', 'category', 'price', 'qty'
+        ]) &&
+        item.keys().hasAll([
+          'id', 'title', 'imageURL', 'category', 'price', 'qty'
+        ]) &&
+        item.id is string && item.id.size() >= 1 && item.id.size() <= 128 &&
+        item.title is string && item.title.size() >= 1 && item.title.size() <= 200 &&
+        isValidOptionalUrl(item.imageURL, 2048) &&
+        item.category is string && item.category.size() <= 100 &&
+        item.price is string && item.price.size() >= 1 && item.price.size() <= 50 &&
+        item.qty is number && item.qty > 0 && item.qty <= 1000;
+    }
+
+    function isValidOrderStatusTransition(previousStatus, newStatus) {
+      return newStatus == previousStatus ||
+        (previousStatus == 'placed' && newStatus in ['confirmed', 'preparing', 'cancelled']) ||
+        (previousStatus == 'confirmed' && newStatus in ['preparing', 'cancelled']) ||
+        (previousStatus == 'preparing' && newStatus in ['out_for_delivery', 'delivered', 'cancelled']) ||
+        (previousStatus == 'out_for_delivery' && newStatus in ['delivered', 'cancelled']);
+    }
+
+    function isValidOrder(data, orderId) {
+      return hasOnlyAllowedFields([
+          'id', 'userId', 'userEmail', 'items', 'subTotal', 'deliveryFee',
+          'totalPrice', 'paymentToken', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields([
+          'id', 'userId', 'userEmail', 'items', 'subTotal', 'deliveryFee',
+          'totalPrice', 'paymentToken', 'status', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 128 &&
+        data.id == orderId &&
+        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        (data.userEmail == null || isValidOptionalEmail(data.userEmail, 254)) &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 100 &&
+        isValidOrderItem(data.items[0]) &&
+        data.subTotal is number && data.subTotal >= 0 && data.subTotal <= 10000000 &&
+        data.deliveryFee is number && data.deliveryFee >= 0 && data.deliveryFee <= 100000 &&
+        data.totalPrice is number && data.totalPrice >= 0 && data.totalPrice <= 10100000 &&
+        math.abs(data.totalPrice - (data.subTotal + data.deliveryFee)) < 0.01 &&
+        data.paymentToken is string && data.paymentToken.size() <= 256 &&
+        data.status in [
+          'placed', 'confirmed', 'preparing', 'out_for_delivery', 'delivered', 'cancelled'
+        ] &&
+        (!('createdAt' in data) || data.createdAt is timestamp) &&
+        data.updatedAt is timestamp;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Public catalog of food items; only admins can create, update, or delete
+    match /foodItems/{itemId} {
+      allow read: if true;
+      allow create: if isAdmin() &&
+        isValidFoodItem(request.resource.data, itemId) &&
+        isValidCreateTimestamps();
+      allow update: if isAdmin() &&
+        isValidFoodItem(request.resource.data, itemId) &&
+        request.resource.data.id == resource.data.id &&
+        isValidUpdateTimestamps();
+      allow delete: if isAdmin();
+    }
+
+    // Public list of food categories; only admins can create, update, or delete
+    match /categories/{categoryId} {
+      allow read: if true;
+      allow create: if isAdmin() &&
+        isValidCategory(request.resource.data, categoryId) &&
+        isValidOptionalCreateTimestamps();
+      allow update: if isAdmin() &&
+        isValidCategory(request.resource.data, categoryId) &&
+        request.resource.data.id == resource.data.id &&
+        request.resource.data.urlParamName == resource.data.urlParamName &&
+        isValidUpdateTimestamps();
+      allow delete: if isAdmin();
+    }
+
+    // User profiles (contains PII); owner or admin read, no self-escalation
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isValidUser(request.resource.data, userId) &&
+        isValidCreateTimestamps() &&
+        (
+          isAdmin() || (
+            isOwner(userId) &&
+            uidUnchanged() &&
+            (!('role' in request.resource.data) || request.resource.data.role == 'user')
+          )
+        );
+      allow update: if isValidUser(request.resource.data, userId) &&
+        isValidUpdateTimestamps() &&
+        uidNotModified() &&
+        (
+          isAdmin() || (
+            isOwner(userId) &&
+            areImmutableFieldsUnchanged(['role', 'uid', 'createdAt'])
+          )
+        );
+      allow delete: if isAdmin();
+    }
+
+    // Customer orders (contains PII); owner or admin read, signed-in create, admin update/delete
+    match /orders/{orderId} {
+      allow read: if isAdmin() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+      allow create: if isAuthenticated() &&
+        isValidOrder(request.resource.data, orderId) &&
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.status == 'placed' &&
+        isValidCreateTimestamps();
+      allow update: if isAdmin() &&
+        isValidOrder(request.resource.data, orderId) &&
+        areImmutableFieldsUnchanged(['id', 'userId', 'createdAt']) &&
+        isValidOrderStatusTransition(resource.data.status, request.resource.data.status) &&
+        isValidUpdateTimestamps();
+      allow delete: if isAdmin();
+    }
+
+    // Default deny all other collections and subcollections
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
